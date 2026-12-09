@@ -264,6 +264,9 @@ There is no admin page; you use a command on the server:
 docker compose exec klarinotte klarinotte-admin <command>
 ```
 
+If you started the server with `sudo docker compose`, put `sudo` in front of
+every `docker` command in this guide.
+
 | Command | What it does |
 |---|---|
 | `register <email>` | A 6-digit code for that email, valid up to 7 days (`--days N`). They sign up in the app with exactly this email and enter the code. Start with your own account. |
