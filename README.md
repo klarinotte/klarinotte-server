@@ -275,7 +275,7 @@ every `docker` command in this guide.
 | `delete-user <email> --yes` | Deletes an account and the notebooks it owns — for everyone they share them with — by running the daily cleanup now (its other work too; it prints what it did). Without `--yes` it only says what would go. |
 | `backup` | A consistent copy of everything (§6). |
 | `restore <backup> --yes` | Puts a backup back, with the server stopped (§7). |
-| `models …` | Downloads the optional search and OCR models (§5). |
+| `models …` | Lists the search and OCR models; downloads more OCR languages (§5). |
 
 Things to tell the people you invite:
 
@@ -312,30 +312,43 @@ $proxy_add_x_forwarded_for;`), allow request bodies of 101 MB (nginx:
 **Proxy access logs** contain reset links in the URL (`/reset-password?token=…`).
 A link works once and for an hour, but treat those logs as sensitive.
 
-## 5. Optional: semantic search and OCR
+## 5. Semantic search and OCR
 
-Both are off on a new server: the app says so ("ask your administrator").
-Download what you want once; the files stay in the data volume.
+The image includes semantic search and English OCR: both work on a new
+server. Other OCR languages are a download, once; the files stay in the data
+volume.
 
 ```sh
-docker compose exec klarinotte klarinotte-admin models                 # what's installed
-docker compose exec klarinotte klarinotte-admin models --search        # semantic search (~135 MB)
-docker compose exec klarinotte klarinotte-admin models --ocr eng,deu   # OCR languages (~10–45 MB each)
+docker compose exec klarinotte klarinotte-admin models                 # what's there
+docker compose exec klarinotte klarinotte-admin models --ocr deu,fra   # more OCR languages (~1–60 MB each)
 ```
 
 OCR languages the app offers: `eng spa fra deu ita por ron rus ara fas chi_sim
-chi_tra jpn kor hin ben tur vie pol ukr nld swe ces nor`.
+chi_tra jpn kor hin ben tur vie pol ukr nld swe ces nor`. Until a language is
+downloaded, the app says so ("ask your administrator").
 
-This is the only time your server contacts the internet on its own:
-`huggingface.co` (and its CDN `cdn-lfs.hf.co` / `*.hf.co`) for search,
-`github.com` and `raw.githubusercontent.com` for OCR. Without internet access,
-download the same files elsewhere into a folder laid out as
-`Xenova/multilingual-e5-small/…` and `tessdata/<lang>.traineddata.gz`, then copy
-it in as the server's user (so the server can read the files):
+Every file is checked against the size and SHA-256 built into the server
+before it is kept. It comes from Klarinotte's copy (the
+[`models-1` release](https://github.com/klarinotte/klarinotte-server/releases/tag/models-1):
+`github.com` and `release-assets.githubusercontent.com`), or if that fails,
+from the original source: `github.com` and `raw.githubusercontent.com`
+(Tesseract's language files), `huggingface.co` and `*.hf.co`, including
+`*.xethub.hf.co` (the search model). This is the only time your server
+contacts the internet on its own. Without internet access, download
+`<lang>.traineddata` from that release elsewhere, gzip it and copy it in as
+`tessdata/<lang>.traineddata.gz`, as the server's user (so the server can
+read it):
 
 ```sh
 tar -C ./models -c . | docker compose exec -T klarinotte sh -c 'mkdir -p /data/models && tar -x -C /data/models'
 ```
+
+Files copied in by hand are served as they are, without the check, and so
+are languages downloaded before the image included models (download one
+again to have it checked: delete it, then `models --ocr <lang>`). If such a
+server downloaded semantic search or English OCR, the image's own copies are
+served now: delete the old ones to free about 145 MB
+(`docker compose exec klarinotte rm -r /data/models/Xenova /data/models/tessdata/eng.traineddata.gz`).
 
 ## 6. Backups
 
@@ -354,9 +367,10 @@ docker compose cp klarinotte:/data/backups/backup-<time> ./
 
 Then delete it from the server (`docker compose exec klarinotte rm -r
 /data/backups/backup-<time>`): it shares files with the live data and keeps
-deleted attachments on disk. Downloaded models aren't included (download them
-again). A backup needs free disk space for one copy of the database (the
-attachments are linked, not copied). A folder ending in `.partial` is an
+deleted attachments on disk. Downloaded OCR languages aren't included
+(download them again; the image's own models come with the image). A backup
+needs free disk space for one copy of the database (the attachments are
+linked, not copied). A folder ending in `.partial` is an
 interrupted backup: delete it.
 
 - **A backup holds `secrets.json`, which lets whoever has it sign in as anyone
